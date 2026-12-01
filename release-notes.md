@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-01
+
+- Search installed GNOME Shell extensions by name or UUID with
+  `--type gnome-extension` or `--type all`.
+- In combined searches, show only matching search types in text and JSON output.
+
 ## 0.2.1 - 2026-11-21
 
 - Support Python 3.9 and newer.
