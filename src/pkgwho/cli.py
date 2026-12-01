@@ -14,7 +14,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Sequence
@@ -63,15 +63,20 @@ class DesktopMatch:
     packages: list[PackageMatch] = field(default_factory=list)
 
 
-def _desktop_files() -> list[Path]:
+def _xdg_data_roots() -> tuple[Path, list[Path]]:
     data_home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
     data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return Path(data_home), [Path(root) for root in data_dirs.split(":") if Path(root).is_absolute()]
+
+
+def _desktop_files() -> list[Path]:
+    data_home, data_dirs = _xdg_data_roots()
     seen: set[str] = set()
     files: list[Path] = []
-    for root in [data_home, *data_dirs.split(":")]:
-        if not root or not Path(root).is_absolute():
+    for root in [data_home, *data_dirs]:
+        if not root.is_absolute():
             continue
-        directory = Path(root) / "applications"
+        directory = root / "applications"
         for path in sorted(directory.rglob("*.desktop")):
             desktop_id = "-".join(path.relative_to(directory).parts)
             if desktop_id not in seen:
@@ -98,7 +103,7 @@ def _desktop_entry(path: Path) -> dict[str, str] | None:
     return entry
 
 
-def _desktop_packages(path: Path) -> list[PackageMatch]:
+def _file_packages(path: Path) -> list[PackageMatch]:
     try:
         resolved = path.resolve(strict=True)
     except OSError:
@@ -111,6 +116,11 @@ def _desktop_packages(path: Path) -> list[PackageMatch]:
     package = _brew_owner(paths)
     if package:
         matches.append(PackageMatch("brew", package, "brew uninstall " + shlex.quote(package), evidence="Homebrew file record"))
+    return matches
+
+
+def _desktop_packages(path: Path) -> list[PackageMatch]:
+    matches = _file_packages(path)
     if path.parent == Path("/var/lib/snapd/desktop/applications"):
         candidates = [name for name in _snap_packages() if path.name.startswith(name + "_")]
         if candidates:
@@ -166,6 +176,74 @@ def _format_desktop(query: str, matches: list[DesktopMatch], no_limit: bool) -> 
             lines.append("    package:  unknown")
     if not no_limit and len(matches) > 20:
         lines.append("  ... {} more matches; use --no-limit to display all matches".format(len(matches) - 20))
+    return "\n".join(lines)
+
+
+@dataclass
+class GnomeExtensionMatch:
+    name: str
+    uuid: str
+    file: str
+    scope: str
+    packages: list[PackageMatch]
+    uninstall: str | None
+
+
+def search_gnome_extensions(query: str) -> list[GnomeExtensionMatch]:
+    data_home, data_dirs = _xdg_data_roots()
+    if not data_home.is_absolute():
+        data_home = Path.home() / ".local/share"
+    matches: list[GnomeExtensionMatch] = []
+    seen: set[Path] = set()
+    needle = query.casefold()
+    for root in [data_home, *data_dirs]:
+        if root in seen:
+            continue
+        seen.add(root)
+        scope = "user" if root == data_home else "system"
+        directory = root / "gnome-shell/extensions"
+        try:
+            files = sorted(directory.glob("*/metadata.json"))
+        except OSError:
+            continue
+        for path in files:
+            try:
+                metadata = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError, RecursionError):
+                continue
+            if not isinstance(metadata, dict):
+                continue
+            uuid, name = metadata.get("uuid"), metadata.get("name")
+            if uuid != path.parent.name or not isinstance(uuid, str) or not isinstance(name, str):
+                continue
+            if needle not in name.casefold() and needle not in uuid.casefold():
+                continue
+            packages = _file_packages(path)
+            uninstall = None
+            if scope == "user" and not packages and not uuid.startswith("-"):
+                uninstall = "gnome-extensions uninstall " + shlex.quote(uuid)
+            matches.append(GnomeExtensionMatch(name, uuid, str(path), scope, packages, uninstall))
+    return matches
+
+
+def _format_gnome_extensions(
+    query: str, matches: list[GnomeExtensionMatch], no_limit: bool
+) -> str:
+    lines = [query]
+    if not matches:
+        lines.append("  note:       no GNOME Shell extension matched")
+    for match in matches if no_limit else matches[:20]:
+        lines.append(f"  extension:  {match.name} ({match.uuid})")
+        lines.append(f"    scope:    {match.scope}")
+        lines.append(f"    file:     {match.file}")
+        if match.packages:
+            lines.extend(_format_matches(match.packages, True, path_records=True))
+        elif match.uninstall:
+            lines.append(f"    uninstall: {match.uninstall}")
+        else:
+            lines.append("    package:  unknown")
+    if not no_limit and len(matches) > 20:
+        lines.append(f"  ... {len(matches) - 20} more matches; use --no-limit to display all matches")
     return "\n".join(lines)
 
 
@@ -830,20 +908,21 @@ def _format_search(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    search_types = ("command", "package", "font", "desktop", "gnome-extension")
     parser = argparse.ArgumentParser(
         prog="pkgwho",
         description=(
-            "Search commands, installed packages, fonts, and desktop applications."
+            "Search commands, installed packages, fonts, desktop applications, and GNOME Shell extensions."
         ),
     )
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     parser.add_argument(
-        "--type", choices=("command", "package", "font", "desktop", "all"), default="all",
+        "--type", choices=(*search_types, "all"), default="all",
         help="what to search (default: all)",
     )
     parser.add_argument(
         "commands", nargs="+", metavar="QUERY",
-        help="command, package, font, or desktop application search text",
+        help="command, package, font, desktop application, or GNOME Shell extension search text",
     )
     parser.add_argument(
         "--no-limit",
@@ -901,14 +980,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _desktop_result(command, desktop_matches)
                 if args.json else _format_desktop(command, desktop_matches, args.no_limit)
             )
+        if args.type in ("gnome-extension", "all"):
+            extension_matches = search_gnome_extensions(command)
+            found = found or bool(extension_matches)
+            results["gnome-extension"] = (
+                {"query": command, "matches": [asdict(match) for match in extension_matches],
+                 "note": None if extension_matches else "no GNOME Shell extension matched"}
+                if args.json else _format_gnome_extensions(command, extension_matches, args.no_limit)
+            )
         unresolved = unresolved or not found
         if args.type == "all":
             if args.json:
                 output.append({"query": command, **results})
             else:
                 output.append("\n\n".join(
-                    name.capitalize() + " search:\n" + results[name]
-                    for name in ("command", "package", "font", "desktop")
+                    ("GNOME extension" if name == "gnome-extension" else name.capitalize())
+                    + " search:\n" + results[name]
+                    for name in search_types
                 ))
         else:
             output.append(results[args.type])

@@ -4,8 +4,8 @@
 [![PyPI downloads](https://static.pepy.tech/personalized-badge/pkgwho?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/pkgwho)
 [![Python 3.9-3.15](https://img.shields.io/badge/Python-3.9--3.15-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 
-Find which package manager installed a command, font, or desktop application on Linux, or search
-installed packages by name. pkgwho checks dpkg/apt, Snap, Flatpak, pipx, uv
+Find which package manager installed a command, font, desktop application, or
+GNOME Shell extension on Linux, or search installed packages by name. pkgwho checks dpkg/apt, Snap, Flatpak, pipx, uv
 tools, Cargo, and Homebrew, and suggests how to remove packages. It never
 uninstalls anything automatically.
 
@@ -22,7 +22,7 @@ pipx install git+https://github.com/tos-kamiya/pkgwho.git
 ## Usage
 
 Pass one or more search terms. By default, pkgwho searches commands, packages,
-fonts, and desktop applications for each term:
+fonts, desktop applications, and GNOME Shell extensions for each term:
 
 ```console
 pkgwho git snap flatpak
@@ -32,7 +32,7 @@ pkgwho /usr/local/bin/my-command
 The exit status is nonzero if any query has no result in the selected search
 types. In combined mode, a query succeeds if any of the searches finds a result.
 
-### `--type {command,package,font,desktop,all}`
+### `--type {command,package,font,desktop,gnome-extension,all}`
 
 Choose what to search. The default is `all`.
 
@@ -42,7 +42,8 @@ Choose what to search. The default is `all`.
 | `package` | Find installed package names by case-insensitive partial match, including libraries. |
 | `font` | Find installed font family or full names by case- and punctuation-insensitive partial match. |
 | `desktop` | Search desktop application names, including translations, or `.desktop` filenames. |
-| `all` | Search all four independently. A package may appear in more than one result. |
+| `gnome-extension` | Search installed GNOME Shell extension names and UUIDs. |
+| `all` | Run all searches independently. A package may appear in more than one result. |
 
 ```console
 pkgwho --type command git
@@ -50,6 +51,7 @@ pkgwho --type package chrome
 pkgwho --type font "Noto Sans"
 pkgwho --type desktop "スクリーンショット"
 pkgwho --type desktop screenshot.desktop
+pkgwho --type gnome-extension "Dash to Dock"
 ```
 
 Command searches report `unknown` when no supported manager claims the file.
@@ -73,6 +75,13 @@ owner found through dpkg, Homebrew, Snap or Flatpak records; an unknown owner
 does not prevent a match. Snap and Flatpak exports are searched when their data
 directories are included in `XDG_DATA_DIRS`.
 
+GNOME Shell extension searches match names and UUIDs by case-insensitive
+substring. They read `gnome-shell/extensions/*/metadata.json` under
+`XDG_DATA_HOME` and `XDG_DATA_DIRS`, so they also work outside a GNOME session.
+Results include the installation scope and any dpkg or Homebrew package owner.
+User extensions without a known package owner show a suggested
+`gnome-extensions uninstall` command.
+
 ### `--no-limit`
 
 Text output shows up to 20 matches per search. Use `--no-limit` to display all
@@ -91,7 +100,7 @@ pkgwho git unknown-tool --json
 ```
 
 In combined mode, each array element contains `query`, `command`, `package`,
-`font`, and `desktop` fields. In single-type mode, each element contains that search's
+`font`, `desktop`, and `gnome-extension` fields. In single-type mode, each element contains that search's
 result directly. JSON includes all matches without the text output's default
 20-match limit.
 
