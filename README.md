@@ -30,7 +30,8 @@ pkgwho /usr/local/bin/my-command
 ```
 
 The exit status is nonzero if any query has no result in the selected search
-types. In combined mode, a query succeeds if any of the searches finds a result.
+types. In combined mode, a query succeeds if any search finds a result. Text
+output shows only matching searches, or one message if no search matched.
 
 ### `--type {command,package,font,desktop,gnome-extension,all}`
 
@@ -99,8 +100,8 @@ Emit a JSON array for one or more queries:
 pkgwho git unknown-tool --json
 ```
 
-In combined mode, each array element contains `query`, `command`, `package`,
-`font`, `desktop`, and `gnome-extension` fields. In single-type mode, each element contains that search's
+In combined mode, each array element contains `query` and a field for each
+search type that matched. In single-type mode, each element contains that search's
 result directly. JSON includes all matches without the text output's default
 20-match limit.
 

@@ -63,12 +63,13 @@ def test_search_type_selection_and_combined_results(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_search_installed_packages", packages)
     monkeypatch.setattr(cli, "search_fonts", fonts)
     monkeypatch.setattr(cli, "search_desktop", lambda query: [])
+    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query: [])
     assert cli.main(["example", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)[0]
     assert calls == ["command", "package", "font"]
     assert result["query"] == "example"
     assert result["font"]["matches"][0]["file"] == "/font.ttf"
-    assert result["command"]["executable"] is None
+    assert "command" not in result
 
     calls.clear()
     assert cli.main(["--type", "package", "example"]) == 1
@@ -85,15 +86,18 @@ def test_search_type_selection_and_combined_results(monkeypatch, capsys):
     calls.clear()
     assert cli.main(["--type", "all", "example"]) == 0
     assert calls == ["command", "package", "font"]
-    assert "Command search:" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Font search:" in output
+    assert "Command search:" not in output
 
 
 def test_combined_command_success_and_font_unavailable(monkeypatch, capsys):
     monkeypatch.setattr(cli, "inspect", lambda query: cli.Result(query, "/bin/tool", "/bin/tool", "unknown"))
     monkeypatch.setattr(cli, "search_fonts", lambda query: None)
     monkeypatch.setattr(cli, "search_desktop", lambda query: [])
+    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query: [])
     assert cli.main(["tool"]) == 0
-    assert "fc-list is unavailable" in capsys.readouterr().out
+    assert "fc-list is unavailable" not in capsys.readouterr().out
     monkeypatch.setattr(cli, "inspect", lambda query: cli.Result(query, None, None, "unknown"))
     monkeypatch.setattr(cli, "_search_installed_packages", lambda query: [])
     assert cli.main(["tool"]) == 1

@@ -32,3 +32,27 @@ def test_gnome_extension_cli_reports_each_installation(monkeypatch, tmp_path, ca
     assert cli.main(["--type", "gnome-extension", "example dock"]) == 0
     assert "Example Dock" in capsys.readouterr().out
     assert cli.main(["--type", "gnome-extension", "missing"]) == 1
+
+
+def test_all_only_reports_matching_searches(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "inspect", lambda query: cli.Result(
+        query, "/bin/example" if query == "example" else None, None, "unknown"
+    ))
+    monkeypatch.setattr(cli, "_search_installed_packages", lambda query: [])
+    monkeypatch.setattr(cli, "search_fonts", lambda query: None)
+    monkeypatch.setattr(cli, "search_desktop", lambda query: [])
+    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query: [
+        cli.GnomeExtensionMatch("Example", "example@local", "/metadata.json", "user", [], None)
+    ] if query == "example" else [])
+
+    assert cli.main(["example", "missing"]) == 1
+    output = capsys.readouterr().out
+    assert [line for line in output.splitlines() if line.endswith(" search:")] == [
+        "Command search:", "GNOME extension search:",
+    ]
+    assert "missing\n  note:       no result matched" in output
+
+    assert cli.main(["--json", "example", "missing"]) == 1
+    match, missing = json.loads(capsys.readouterr().out)
+    assert set(match) == {"query", "command", "gnome-extension"}
+    assert missing == {"query": "missing"}

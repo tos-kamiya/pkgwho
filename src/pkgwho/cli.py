@@ -949,54 +949,66 @@ def main(argv: Sequence[str] | None = None) -> int:
         found = False
         if args.type in ("command", "all"):
             result = inspect(command)
-            found = result.executable is not None
-            results["command"] = (
-                _json_result(command, result, result.matches)
-                if args.json else _format(result, args.no_limit)
-            )
+            matched = result.executable is not None
+            found = found or matched
+            if matched or args.type == "command":
+                results["command"] = (
+                    _json_result(command, result, result.matches)
+                    if args.json else _format(result, args.no_limit)
+                )
         if args.type in ("package", "all"):
             matches = _search_installed_packages(command)
-            found = found or bool(matches)
-            results["package"] = (
-                {"query": command, "matches": [
-                    {"manager": m.manager, "package": m.package,
-                     "uninstall": m.uninstall, "evidence": m.evidence,
-                     "display_name": m.display_name, "section": m.section}
-                    for m in matches
-                ], "note": None if matches else "no installed package matched"}
-                if args.json else _format_search(command, matches, args.no_limit)
-            )
+            matched = bool(matches)
+            found = found or matched
+            if matched or args.type == "package":
+                results["package"] = (
+                    {"query": command, "matches": [
+                        {"manager": m.manager, "package": m.package,
+                         "uninstall": m.uninstall, "evidence": m.evidence,
+                         "display_name": m.display_name, "section": m.section}
+                        for m in matches
+                    ], "note": None if matches else "no installed package matched"}
+                    if args.json else _format_search(command, matches, args.no_limit)
+                )
         if args.type in ("font", "all"):
             font_matches = search_fonts(command)
-            found = found or bool(font_matches)
-            results["font"] = (
-                _font_result(command, font_matches)
-                if args.json else _format_fonts(command, font_matches, args.no_limit)
-            )
+            matched = bool(font_matches)
+            found = found or matched
+            if matched or args.type == "font":
+                results["font"] = (
+                    _font_result(command, font_matches)
+                    if args.json else _format_fonts(command, font_matches, args.no_limit)
+                )
         if args.type in ("desktop", "all"):
             desktop_matches = search_desktop(command)
-            found = found or bool(desktop_matches)
-            results["desktop"] = (
-                _desktop_result(command, desktop_matches)
-                if args.json else _format_desktop(command, desktop_matches, args.no_limit)
-            )
+            matched = bool(desktop_matches)
+            found = found or matched
+            if matched or args.type == "desktop":
+                results["desktop"] = (
+                    _desktop_result(command, desktop_matches)
+                    if args.json else _format_desktop(command, desktop_matches, args.no_limit)
+                )
         if args.type in ("gnome-extension", "all"):
             extension_matches = search_gnome_extensions(command)
-            found = found or bool(extension_matches)
-            results["gnome-extension"] = (
-                {"query": command, "matches": [asdict(match) for match in extension_matches],
-                 "note": None if extension_matches else "no GNOME Shell extension matched"}
-                if args.json else _format_gnome_extensions(command, extension_matches, args.no_limit)
-            )
+            matched = bool(extension_matches)
+            found = found or matched
+            if matched or args.type == "gnome-extension":
+                results["gnome-extension"] = (
+                    {"query": command, "matches": [asdict(match) for match in extension_matches],
+                     "note": None if extension_matches else "no GNOME Shell extension matched"}
+                    if args.json else _format_gnome_extensions(command, extension_matches, args.no_limit)
+                )
         unresolved = unresolved or not found
         if args.type == "all":
             if args.json:
                 output.append({"query": command, **results})
+            elif not results:
+                output.append(command + "\n  note:       no result matched")
             else:
                 output.append("\n\n".join(
                     ("GNOME extension" if name == "gnome-extension" else name.capitalize())
                     + " search:\n" + results[name]
-                    for name in search_types
+                    for name in results
                 ))
         else:
             output.append(results[args.type])
