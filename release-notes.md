@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 - 2026-12-15
+
+- Keep pkgwho installable on Python 3.9 and limit the test matrix to CPython
+  3.10 through 3.15. Python 3.9 is no longer tested.
+- Install pytest only on Python 3.10 or newer with the `dev` extra and
+  require pytest 9.0.3 or newer to address CVE-2025-71176.
+
 ## 0.4.0 - 2026-12-15
 
 - Identify known shared executable directories such as `~/.local/bin` and
