@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-15
+
+- Identify known shared executable directories such as `~/.local/bin` and
+  skip the search for PATH entries in shell configuration files.
+- Add `shared_bin_dir` to command search results in JSON output. For shared
+  directories, `path_setup` is empty.
+
 ## 0.3.0 - 2026-12-01
 
 - Search installed GNOME Shell extensions by name or UUID with
