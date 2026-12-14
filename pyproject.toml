@@ -35,7 +35,10 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["mypy>=1.0.0,<2", "pytest>=7"]
+dev = [
+  "mypy>=1.0.0,<2",
+  "pytest>=9.0.3; python_version >= '3.10'",
+]
 
 [project.scripts]
 pkgwho = "pkgwho.cli:main"

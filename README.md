@@ -2,7 +2,7 @@
 
 [![PyPI version](https://img.shields.io/pypi/v/pkgwho)](https://pypi.org/project/pkgwho/)
 [![PyPI downloads](https://static.pepy.tech/personalized-badge/pkgwho?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/pkgwho)
-[![Python 3.9-3.15](https://img.shields.io/badge/Python-3.9--3.15-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Tested on CPython 3.10-3.15](https://img.shields.io/badge/tested%20on%20CPython-3.10--3.15-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 
 Find which package manager installed a command, font, desktop application, or
 GNOME Shell extension on Linux, or search installed packages by name. pkgwho checks dpkg/apt, Snap, Flatpak, pipx, uv
@@ -11,7 +11,8 @@ uninstalls anything automatically.
 
 ## Installation
 
-Python 3.9 or newer is required.
+pkgwho requires Python 3.9 or newer. You can install it on Python 3.9,
+but the test suite runs only on CPython 3.10 through 3.15.
 
 Install directly from GitHub with [pipx](https://pipx.pypa.io/):
 
@@ -140,7 +141,7 @@ Show the installed pkgwho version and exit.
 
 ## Development
 
-Run the full test suite on CPython 3.9 through 3.15 with:
+Run the full test suite on CPython 3.10 through 3.15 with:
 
 ```console
 scripts/run_python_matrix.sh
