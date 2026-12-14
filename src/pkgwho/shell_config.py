@@ -19,6 +19,36 @@ class PathSetup:
     entry: str
 
 
+def is_known_shared_bin_dir(directory: Path) -> bool:
+    """Match shared PATH directories, including aliases but excluding children."""
+    home = Path.home()
+    candidates = [
+        Path("/bin"), Path("/sbin"), Path("/usr/bin"), Path("/usr/sbin"),
+        Path("/usr/local/bin"), Path("/usr/local/sbin"),
+        Path("/snap/bin"), Path("/var/lib/snapd/snap/bin"),
+        Path("/var/lib/flatpak/exports/bin"),
+        Path("/home/linuxbrew/.linuxbrew/bin"),
+        Path("/home/linuxbrew/.linuxbrew/sbin"),
+        home / "bin", home / ".local/bin", home / ".cargo/bin",
+        home / ".local/share/flatpak/exports/bin",
+    ]
+    for variable, suffix in (
+        ("PIPX_BIN_DIR", ""),
+        ("UV_TOOL_BIN_DIR", ""),
+        ("XDG_BIN_HOME", ""),
+        ("XDG_DATA_HOME", "flatpak/exports/bin"),
+        ("CARGO_HOME", "bin"),
+        ("HOMEBREW_PREFIX", "bin"),
+        ("HOMEBREW_PREFIX", "sbin"),
+    ):
+        value = os.environ.get(variable)
+        if value and Path(value).is_absolute():
+            candidates.append(Path(value) / suffix)
+
+    target = os.path.realpath(directory)
+    return any(target == os.path.realpath(path) for path in candidates)
+
+
 def _configuration_files(home: Path, env: Mapping[str, str]) -> list[tuple[str, Path]]:
     """Return supported user configuration files in a stable shell order."""
     zdotdir = Path(env.get("ZDOTDIR") or home).expanduser().absolute()

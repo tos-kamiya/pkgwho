@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from pkgwho.__about__ import __version__
-from pkgwho.shell_config import PathSetup, find_path_setup
+from pkgwho.shell_config import PathSetup, find_path_setup, is_known_shared_bin_dir
 
 
 @dataclass
@@ -34,6 +34,7 @@ class Result:
     note: str | None = None
     matches: list[PackageMatch] = field(default_factory=list)
     path_setup: list[PathSetup] = field(default_factory=list)
+    shared_bin_dir: bool = False
 
 
 @dataclass
@@ -774,7 +775,7 @@ def inspect(command: str) -> Result:
             "no supported package manager claims this executable; "
             "it may have been installed manually or by another installer"
         )
-    path_setup = find_path_setup(executable.parent)
+    shared = is_known_shared_bin_dir(executable.parent)
     return Result(
         command,
         str(executable),
@@ -784,7 +785,8 @@ def inspect(command: str) -> Result:
         matches[0].uninstall if matches else None,
         note,
         matches,
-        path_setup,
+        path_setup=[] if shared else find_path_setup(executable.parent),
+        shared_bin_dir=shared,
     )
 
 
@@ -845,6 +847,7 @@ def _json_result(
             }
             for match in visible
         ],
+        "shared_bin_dir": result.shared_bin_dir,
         "path_setup": [
             {"file": item.file, "line": item.line, "entry": item.entry}
             for item in result.path_setup
@@ -872,7 +875,13 @@ def _format(result: Result, no_limit: bool = False) -> str:
         lines.append("  manager:    unknown")
     if result.note:
         lines.append("  note:       " + result.note)
-    if result.path_setup:
+    if result.shared_bin_dir:
+        directory = Path(result.executable).parent
+        home = Path.home()
+        if directory.is_relative_to(home):
+            directory = Path("~") / directory.relative_to(home)
+        lines.append(f"  note:       {directory} is a known shared executable directory")
+    elif result.path_setup:
         lines.append("  PATH entry sources:")
         for item in result.path_setup:
             lines.append(f"    {item.file}:{item.line}  {item.entry}")

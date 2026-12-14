@@ -56,7 +56,12 @@ pkgwho --type gnome-extension "Dash to Dock"
 ```
 
 Command searches report `unknown` when no supported manager claims the file.
-They also report matching PATH entries in Bash, Zsh, and Fish configuration,
+For known shared directories such as `/usr/bin`, `~/.local/bin`, and `~/.cargo/bin`,
+pkgwho skips the shell configuration search and labels the directory as shared.
+JSON output sets `shared_bin_dir` to `true` and leaves `path_setup` empty.
+Directory aliases count as matches. Subdirectories are checked independently.
+
+For other directories, pkgwho reports matching PATH entries in Bash, Zsh, and Fish configuration,
 including Fish's `fish_user_paths`. These entries are not proof of installation;
 configuration files are read but never executed or modified.
 
