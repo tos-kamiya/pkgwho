@@ -56,6 +56,8 @@ pkgwho --type desktop screenshot.desktop
 pkgwho --type gnome-extension "Dash to Dock"
 ```
 
+#### Command search
+
 Command searches report `unknown` when no supported manager claims the file.
 For known shared directories such as `/usr/bin`, `~/.local/bin`, and `~/.cargo/bin`,
 pkgwho skips the shell configuration search and labels the directory as shared.
@@ -66,10 +68,22 @@ For other directories, pkgwho reports matching PATH entries in Bash, Zsh, and Fi
 including Fish's `fish_user_paths`. These entries are not proof of installation;
 configuration files are read but never executed or modified.
 
+#### Package search
+
+Package searches match installed package names from dpkg, Snap, Flatpak, pipx,
+uv, Cargo, and Homebrew, as well as Flatpak display names and the commands
+exposed by pipx, uv, and Cargo tools. Matching ignores case and punctuation.
+Common domains in Flatpak application IDs, such as `io.github.`, are ignored by
+default; see [`--include-common-domains`](#--include-common-domains).
+
+#### Font search
+
 Font searches require Fontconfig's `fc-list`. Results include the font file and,
 when found in the dpkg or Homebrew formula database, its package and suggested
 uninstall command. Unowned files are still shown. An unavailable `fc-list` is
 reported and causes a nonzero exit status in font-only mode.
+
+#### Desktop search
 
 Desktop searches match `Name` and all translated `Name[...]` values by
 case-insensitive substring. A query ending in `.desktop` searches filenames
@@ -81,6 +95,8 @@ containing `/` examines that file directly. Searches use `applications` beneath
 the first directory takes precedence. Hidden entries and non-application entries
 are excluded. Results show the file and any package owner found through dpkg,
 Homebrew, Snap or Flatpak records; an unknown owner does not prevent a match.
+Snap and Flatpak exports are searched when their data directories are included
+in `XDG_DATA_DIRS`.
 
 Desktop results also show the program that the entry launches. pkgwho reads
 `TryExec`, or else the first word of `Exec` after removing field codes such as
@@ -91,8 +107,9 @@ realpath when different, whether it exists, and its format when recognized
 executable are listed with an `exec` evidence label, such as
 `exec dpkg path record`, which helps when a hand-written desktop file launches a
 packaged program. JSON output adds an `exec` object with `command`,
-`executable`, `realpath`, `exists`, `format`, and `packages`. Snap and Flatpak exports are searched when their data
-directories are included in `XDG_DATA_DIRS`.
+`executable`, `realpath`, `exists`, `format`, and `packages`.
+
+#### GNOME Shell extension search
 
 GNOME Shell extension searches match names and UUIDs by case-insensitive
 substring. Common domains such as `github.com` in UUIDs are ignored by default;
