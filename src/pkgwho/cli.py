@@ -64,6 +64,42 @@ class DesktopMatch:
     packages: list[PackageMatch] = field(default_factory=list)
 
 
+# Domains shared by many unrelated projects. Identifier matches ignore them by
+# default so that a query such as "git" does not match every GitHub project.
+COMMON_DOMAINS = (
+    "github.com", "github.io", "gitlab.com", "gitlab.io",
+    "codeberg.org", "codeberg.page", "bitbucket.org",
+    "sourceforge.net", "sourceforge.io",
+    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com",
+    "proton.me", "protonmail.com",
+)
+
+
+def strip_common_domains(identifier: str) -> str:
+    """Remove a common domain from an identifier, keeping user and project parts.
+
+    A domain is removed at the end of an ``@`` identifier, such as a GNOME
+    Shell extension UUID, or as a reverse-DNS prefix, such as a Flatpak ID.
+    """
+    if "@" in identifier:
+        local, domain = identifier.rsplit("@", 1)
+        folded = domain.lower()
+        for common in COMMON_DOMAINS:
+            if folded == common or folded.endswith("." + common):
+                return local + "@" + domain[:-len(common)].rstrip(".")
+        return identifier
+    for common in COMMON_DOMAINS:
+        prefix = ".".join(reversed(common.split("."))) + "."
+        if identifier[:len(prefix)].lower() == prefix:
+            return identifier[len(prefix):]
+    return identifier
+
+
+def _match_identifier(identifier: str, include_common_domains: bool) -> str:
+    """Return the identifier text to match; apply it to queries and identifiers alike."""
+    return identifier if include_common_domains else strip_common_domains(identifier)
+
+
 def _xdg_data_roots() -> tuple[Path, list[Path]]:
     data_home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
     data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
@@ -134,13 +170,15 @@ def _desktop_packages(path: Path) -> list[PackageMatch]:
     return matches
 
 
-def search_desktop(query: str) -> list[DesktopMatch]:
+def search_desktop(query: str, include_common_domains: bool = False) -> list[DesktopMatch]:
     direct = "/" in query and query.casefold().endswith(".desktop")
     filename_search = query.casefold().endswith(".desktop")
     files = [Path(os.path.expandvars(os.path.expanduser(query))).absolute()] if direct else _desktop_files()
     matches: list[DesktopMatch] = []
     for path in files:
-        if filename_search and not direct and query.casefold() not in path.name.casefold():
+        if filename_search and not direct and _match_identifier(
+            query, include_common_domains
+        ).casefold() not in _match_identifier(path.name, include_common_domains).casefold():
             continue
         entry = _desktop_entry(path)
         if entry is None:
@@ -190,13 +228,16 @@ class GnomeExtensionMatch:
     uninstall: str | None
 
 
-def search_gnome_extensions(query: str) -> list[GnomeExtensionMatch]:
+def search_gnome_extensions(
+    query: str, include_common_domains: bool = False
+) -> list[GnomeExtensionMatch]:
     data_home, data_dirs = _xdg_data_roots()
     if not data_home.is_absolute():
         data_home = Path.home() / ".local/share"
     matches: list[GnomeExtensionMatch] = []
     seen: set[Path] = set()
     needle = query.casefold()
+    uuid_needle = _match_identifier(query, include_common_domains).casefold()
     for root in [data_home, *data_dirs]:
         if root in seen:
             continue
@@ -217,7 +258,8 @@ def search_gnome_extensions(query: str) -> list[GnomeExtensionMatch]:
             uuid, name = metadata.get("uuid"), metadata.get("name")
             if uuid != path.parent.name or not isinstance(uuid, str) or not isinstance(name, str):
                 continue
-            if needle not in name.casefold() and needle not in uuid.casefold():
+            uuid_target = _match_identifier(uuid, include_common_domains).casefold()
+            if needle not in name.casefold() and uuid_needle not in uuid_target:
                 continue
             packages = _file_packages(path)
             uninstall = None
@@ -562,9 +604,12 @@ def _cargo_owner(executable: Path, realpath: Path) -> str | None:
     return None
 
 
-def _search_installed_packages(query: str) -> list[PackageMatch]:
+def _search_installed_packages(
+    query: str, include_common_domains: bool = False
+) -> list[PackageMatch]:
     """Find installed packages whose identifier or display name contains query."""
     needle = _normalize_name(query)
+    id_needle = _normalize_name(_match_identifier(query, include_common_domains))
     matches: list[PackageMatch] = []
 
     output = _run(
@@ -605,7 +650,8 @@ def _search_installed_packages(query: str) -> list[PackageMatch]:
                 fields = line.split(None, 1)
             app_id = fields[0].strip()
             display_name = fields[1].strip() if len(fields) > 1 else ""
-            if needle in _normalize_name(app_id) or needle in _normalize_name(display_name):
+            id_target = _match_identifier(app_id, include_common_domains)
+            if id_needle in _normalize_name(id_target) or needle in _normalize_name(display_name):
                 matches.append(
                     PackageMatch(
                         "flatpak",
@@ -939,6 +985,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="display every selected match without the default 20-match limit",
     )
     parser.add_argument(
+        "--include-common-domains",
+        action="store_true",
+        help=(
+            "also match common domains such as github.com in GNOME Shell extension "
+            "UUIDs, Flatpak application IDs, and .desktop filenames"
+        ),
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="output all results as a JSON array",
@@ -966,7 +1020,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if args.json else _format(result, args.no_limit)
                 )
         if args.type in ("package", "all"):
-            matches = _search_installed_packages(command)
+            matches = _search_installed_packages(command, args.include_common_domains)
             matched = bool(matches)
             found = found or matched
             if matched or args.type == "package":
@@ -989,7 +1043,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if args.json else _format_fonts(command, font_matches, args.no_limit)
                 )
         if args.type in ("desktop", "all"):
-            desktop_matches = search_desktop(command)
+            desktop_matches = search_desktop(command, args.include_common_domains)
             matched = bool(desktop_matches)
             found = found or matched
             if matched or args.type == "desktop":
@@ -998,7 +1052,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if args.json else _format_desktop(command, desktop_matches, args.no_limit)
                 )
         if args.type in ("gnome-extension", "all"):
-            extension_matches = search_gnome_extensions(command)
+            extension_matches = search_gnome_extensions(command, args.include_common_domains)
             matched = bool(extension_matches)
             found = found or matched
             if matched or args.type == "gnome-extension":

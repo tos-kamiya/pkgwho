@@ -89,6 +89,29 @@ Results include the installation scope and any dpkg or Homebrew package owner.
 User extensions without a known package owner show a suggested
 `gnome-extensions uninstall` command.
 
+### `--include-common-domains`
+
+By default, pkgwho ignores common domains when it matches GNOME Shell extension
+UUIDs, Flatpak application IDs, and `.desktop` filenames. Otherwise a query
+such as `git` would match every project hosted on GitHub. pkgwho removes only
+the domain, so user and project names still match. The same rule is applied to
+the query, so a complete identifier still finds itself:
+
+| Identifier | Text matched by default |
+| --- | --- |
+| `dash-to-panel@jderose9.github.com` | `dash-to-panel@jderose9` |
+| `io.github.someone.App` | `someone.App` |
+
+The ignored domains are `github.com`, `github.io`, `gitlab.com`, `gitlab.io`,
+`codeberg.org`, `codeberg.page`, `bitbucket.org`, `sourceforge.net`,
+`sourceforge.io`, `gmail.com`, `googlemail.com`, `outlook.com`, `hotmail.com`,
+`proton.me`, and `protonmail.com`. Display names are always matched in full.
+Use `--include-common-domains` to match identifiers in full:
+
+```console
+pkgwho --type gnome-extension --include-common-domains github
+```
+
 ### `--no-limit`
 
 Text output shows up to 20 matches per search. Use `--no-limit` to display all

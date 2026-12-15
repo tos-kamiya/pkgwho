@@ -25,10 +25,10 @@ def test_desktop_search_names_filenames_precedence_and_direct_path(monkeypatch, 
 
 
 def test_desktop_cli_json_and_no_match(monkeypatch, capsys):
-    monkeypatch.setattr(cli, "search_desktop", lambda query: [cli.DesktopMatch("Screenshot", ["スクリーンショット"], "/app.desktop")])
+    monkeypatch.setattr(cli, "search_desktop", lambda query, include_common_domains=False: [cli.DesktopMatch("Screenshot", ["スクリーンショット"], "/app.desktop")])
     assert cli.main(["--type", "desktop", "スクリーンショット", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)[0]["matches"][0]["name"] == "Screenshot"
-    monkeypatch.setattr(cli, "search_desktop", lambda query: [])
+    monkeypatch.setattr(cli, "search_desktop", lambda query, include_common_domains=False: [])
     assert cli.main(["--type", "desktop", "missing"]) == 1
     assert "no desktop application matched" in capsys.readouterr().out
 

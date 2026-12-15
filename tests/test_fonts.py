@@ -56,14 +56,14 @@ def test_search_type_selection_and_combined_results(monkeypatch, capsys):
         return [cli.FontMatch("Example", "Regular", "Example Regular", "/font.ttf")]
 
     monkeypatch.setattr(cli, "inspect", inspect)
-    def packages(query):
+    def packages(query, include_common_domains=False):
         calls.append("package")
         return []
 
     monkeypatch.setattr(cli, "_search_installed_packages", packages)
     monkeypatch.setattr(cli, "search_fonts", fonts)
-    monkeypatch.setattr(cli, "search_desktop", lambda query: [])
-    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query: [])
+    monkeypatch.setattr(cli, "search_desktop", lambda query, include_common_domains=False: [])
+    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query, include_common_domains=False: [])
     assert cli.main(["example", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)[0]
     assert calls == ["command", "package", "font"]
@@ -94,12 +94,12 @@ def test_search_type_selection_and_combined_results(monkeypatch, capsys):
 def test_combined_command_success_and_font_unavailable(monkeypatch, capsys):
     monkeypatch.setattr(cli, "inspect", lambda query: cli.Result(query, "/bin/tool", "/bin/tool", "unknown"))
     monkeypatch.setattr(cli, "search_fonts", lambda query: None)
-    monkeypatch.setattr(cli, "search_desktop", lambda query: [])
-    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query: [])
+    monkeypatch.setattr(cli, "search_desktop", lambda query, include_common_domains=False: [])
+    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query, include_common_domains=False: [])
     assert cli.main(["tool"]) == 0
     assert "fc-list is unavailable" not in capsys.readouterr().out
     monkeypatch.setattr(cli, "inspect", lambda query: cli.Result(query, None, None, "unknown"))
-    monkeypatch.setattr(cli, "_search_installed_packages", lambda query: [])
+    monkeypatch.setattr(cli, "_search_installed_packages", lambda query, include_common_domains=False: [])
     assert cli.main(["tool"]) == 1
 
 
@@ -107,7 +107,7 @@ def test_package_search_includes_libraries_and_runs_for_resolved_commands(monkey
     import json
 
     monkeypatch.setattr(cli, "inspect", lambda query: cli.Result(query, "/bin/tool", "/bin/tool", "unknown"))
-    monkeypatch.setattr(cli, "_search_installed_packages", lambda query: [
+    monkeypatch.setattr(cli, "_search_installed_packages", lambda query, include_common_domains=False: [
         cli.PackageMatch("dpkg", "libexample", "sudo apt remove libexample", section="libs")
     ])
     monkeypatch.setattr(cli, "search_fonts", lambda query: [])

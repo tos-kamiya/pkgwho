@@ -38,10 +38,10 @@ def test_all_only_reports_matching_searches(monkeypatch, capsys):
     monkeypatch.setattr(cli, "inspect", lambda query: cli.Result(
         query, "/bin/example" if query == "example" else None, None, "unknown"
     ))
-    monkeypatch.setattr(cli, "_search_installed_packages", lambda query: [])
+    monkeypatch.setattr(cli, "_search_installed_packages", lambda query, include_common_domains=False: [])
     monkeypatch.setattr(cli, "search_fonts", lambda query: None)
-    monkeypatch.setattr(cli, "search_desktop", lambda query: [])
-    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query: [
+    monkeypatch.setattr(cli, "search_desktop", lambda query, include_common_domains=False: [])
+    monkeypatch.setattr(cli, "search_gnome_extensions", lambda query, include_common_domains=False: [
         cli.GnomeExtensionMatch("Example", "example@local", "/metadata.json", "user", [], None)
     ] if query == "example" else [])
 
