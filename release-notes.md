@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 - 2026-12-15
+
+- Show the program that a desktop entry launches in desktop search results:
+  the executable from `TryExec` or `Exec`, its realpath, whether it exists,
+  and its format (`AppImage` or `Flatpak launcher`).
+- Report package records for that executable with an `exec` evidence label,
+  so that hand-written desktop files for packaged programs show an owner.
+- Add an `exec` object to desktop results in JSON output.
+- Speed up desktop searches with many matches by querying dpkg once for all
+  matched files.
+
 ## 0.5.0 - 2026-12-15
 
 - Ignore common hosting and email domains, such as `github.com`, when matching
