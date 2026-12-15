@@ -14,7 +14,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Sequence
@@ -57,11 +57,22 @@ class FontMatch:
 
 
 @dataclass
+class DesktopExec:
+    command: str
+    executable: str | None
+    realpath: str | None
+    exists: bool
+    format: str | None = None
+    packages: list[PackageMatch] = field(default_factory=list)
+
+
+@dataclass
 class DesktopMatch:
     name: str
     matched_names: list[str]
     file: str
     packages: list[PackageMatch] = field(default_factory=list)
+    exec: DesktopExec | None = None
 
 
 # Domains shared by many unrelated projects. Identifier matches ignore them by
@@ -140,6 +151,58 @@ def _desktop_entry(path: Path) -> dict[str, str] | None:
     return entry
 
 
+_FIELD_CODES = {"%f", "%F", "%u", "%U", "%d", "%D", "%n", "%N", "%i", "%c", "%k", "%v", "%m"}
+
+
+def _exec_argv(value: str) -> list[str] | None:
+    """Split a desktop entry Exec value and drop field codes such as %F."""
+    try:
+        argv = shlex.split(value)
+    except ValueError:
+        return None
+    argv = [arg.replace("%%", "%") for arg in argv if arg not in _FIELD_CODES]
+    if argv and Path(argv[0]).name == "env":
+        argv = argv[1:]
+        while argv and "=" in argv[0] and not argv[0].startswith("/"):
+            argv = argv[1:]
+    return argv or None
+
+
+def _executable_format(path: Path) -> str | None:
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(11)
+    except OSError:
+        return None
+    if header[8:11] in (b"AI\x01", b"AI\x02"):
+        return "AppImage"
+    return None
+
+
+def _desktop_exec(entry: dict[str, str]) -> DesktopExec | None:
+    """Locate the program a desktop entry launches without running it."""
+    command = entry.get("Exec")
+    if not command:
+        return None
+    argv = _exec_argv(command)
+    if argv and Path(argv[0]).name == "flatpak" and argv[1:2] == ["run"]:
+        executable = _resolve(argv[0])
+        return DesktopExec(command, str(executable) if executable else argv[0], None,
+                           executable is not None, "Flatpak launcher")
+    program = entry.get("TryExec") or (argv[0] if argv else None)
+    if program is None:
+        return DesktopExec(command, None, None, False)
+    executable = _resolve(program)
+    if executable is None:
+        return DesktopExec(command, program, None, False)
+    try:
+        # Snap commands all resolve to snapd itself, which says nothing useful.
+        realpath = executable if executable.parent == Path("/snap/bin") else executable.resolve(strict=True)
+    except OSError:
+        realpath = executable
+    return DesktopExec(command, str(executable), str(realpath), True, _executable_format(realpath))
+
+
 def _file_packages(path: Path) -> list[PackageMatch]:
     try:
         resolved = path.resolve(strict=True)
@@ -174,7 +237,7 @@ def search_desktop(query: str, include_common_domains: bool = False) -> list[Des
     direct = "/" in query and query.casefold().endswith(".desktop")
     filename_search = query.casefold().endswith(".desktop")
     files = [Path(os.path.expandvars(os.path.expanduser(query))).absolute()] if direct else _desktop_files()
-    matches: list[DesktopMatch] = []
+    found: list[tuple[Path, str, list[str], DesktopExec | None]] = []
     for path in files:
         if filename_search and not direct and _match_identifier(
             query, include_common_domains
@@ -187,14 +250,39 @@ def search_desktop(query: str, include_common_domains: bool = False) -> list[Des
         matched = [name for name in names if query.casefold() in name.casefold()]
         if not filename_search and not matched:
             continue
-        matches.append(DesktopMatch(entry.get("Name", ""), matched, str(path), _desktop_packages(path)))
+        found.append((path, entry.get("Name", ""), matched, _desktop_exec(entry)))
+
+    lookup_paths: list[Path] = []
+    for path, _, _, exec_info in found:
+        lookup_paths.extend((path, path.resolve()))
+        if exec_info is not None and exec_info.realpath is not None:
+            lookup_paths.extend((Path(exec_info.executable or ""), Path(exec_info.realpath)))
+    _prefetch_dpkg_owners(lookup_paths)
+
+    matches: list[DesktopMatch] = []
+    for path, name, matched, exec_info in found:
+        if exec_info is not None and exec_info.executable and exec_info.realpath:
+            exec_info.packages = _executable_packages(
+                Path(exec_info.executable), Path(exec_info.realpath)
+            )
+        matches.append(DesktopMatch(name, matched, str(path), _desktop_packages(path), exec_info))
     return matches
+
+
+def _desktop_package_json(packages: list[PackageMatch]) -> list[dict[str, object]]:
+    return [{"manager": p.manager, "package": p.package, "uninstall": p.uninstall,
+             "evidence": p.evidence} for p in packages]
 
 
 def _desktop_result(query: str, matches: list[DesktopMatch]) -> dict[str, object]:
     return {"query": query, "note": None if matches else "no desktop application matched", "matches": [
         {"name": m.name, "matched_names": m.matched_names, "file": m.file,
-         "packages": [{"manager": p.manager, "package": p.package, "uninstall": p.uninstall, "evidence": p.evidence} for p in m.packages]}
+         "packages": _desktop_package_json(m.packages),
+         "exec": None if m.exec is None else {
+             "command": m.exec.command, "executable": m.exec.executable,
+             "realpath": m.exec.realpath, "exists": m.exec.exists,
+             "format": m.exec.format, "packages": _desktop_package_json(m.exec.packages),
+         }}
         for m in matches
     ]}
 
@@ -209,8 +297,25 @@ def _format_desktop(query: str, matches: list[DesktopMatch], no_limit: bool) -> 
             if name != match.name:
                 lines.append("    matched:  " + name)
         lines.append("    file:     " + match.file)
-        if match.packages:
-            lines.extend(_format_matches(match.packages, True, path_records=True))
+        packages = list(match.packages)
+        if match.exec is not None:
+            if match.exec.executable is None:
+                lines.append("    exec:     " + match.exec.command + " (could not parse)")
+            elif not match.exec.exists:
+                lines.append("    exec:     " + match.exec.executable + " (not found)")
+            else:
+                lines.append("    exec:     " + match.exec.executable)
+                if match.exec.realpath and match.exec.realpath != match.exec.executable:
+                    lines.append("    realpath: " + match.exec.realpath)
+            if match.exec.format:
+                lines.append("    format:   " + match.exec.format)
+            known = {(p.manager, p.package) for p in packages}
+            packages.extend(
+                replace(p, evidence="exec " + (p.evidence or "record"))
+                for p in match.exec.packages if (p.manager, p.package) not in known
+            )
+        if packages:
+            lines.extend(_format_matches(packages, True, path_records=True))
         else:
             lines.append("    package:  unknown")
     if not no_limit and len(matches) > 20:
@@ -362,7 +467,7 @@ def _format_fonts(query: str, matches: list[FontMatch] | None, no_limit: bool) -
     return "\n".join(lines)
 
 
-def _run(args: Sequence[str]) -> str | None:
+def _run(args: Sequence[str], ok_returncodes: tuple[int, ...] = (0,)) -> str | None:
     """Run a package-manager query without invoking a shell."""
     try:
         result = subprocess.run(
@@ -376,7 +481,7 @@ def _run(args: Sequence[str]) -> str | None:
         )
     except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
         return None
-    if result.returncode != 0:
+    if result.returncode not in ok_returncodes:
         return None
     return result.stdout.strip()
 
@@ -392,16 +497,42 @@ def _resolve(command: str) -> Path | None:
     return Path(found).absolute() if found else None
 
 
+_DPKG_OWNERS: dict[str, str | None] = {}
+
+
+def _parse_dpkg_owners(output: str) -> dict[str, str]:
+    owners: dict[str, str] = {}
+    for line in output.splitlines():
+        # dpkg-query emits one "package: path" record per owner.
+        package, separator, owned_path = line.partition(": ")
+        if separator and owned_path not in owners:
+            owners[owned_path] = package[:-4] if package.endswith(":any") else package
+    return owners
+
+
+def _prefetch_dpkg_owners(paths: Sequence[Path]) -> None:
+    """Look up many paths with one dpkg-query call; each call costs about the same."""
+    pending = sorted({str(path) for path in paths if str(path) != "."} - _DPKG_OWNERS.keys())
+    for start in range(0, len(pending), 500):
+        chunk = pending[start:start + 500]
+        # Exit status 1 means that some paths have no owner.
+        output = _run(["dpkg-query", "-S", *chunk], ok_returncodes=(0, 1))
+        if output is None:
+            return
+        owners = _parse_dpkg_owners(output)
+        for path in chunk:
+            _DPKG_OWNERS[path] = owners.get(path)
+
+
 def _dpkg_owner(paths: Sequence[Path]) -> str | None:
     for path in paths:
-        output = _run(["dpkg-query", "-S", str(path)])
-        if not output:
-            continue
-        for line in output.splitlines():
-            # dpkg-query emits one "package: path" record per owner.
-            package, separator, owned_path = line.partition(": ")
-            if separator and owned_path == str(path):
-                return package[:-4] if package.endswith(":any") else package
+        if str(path) in _DPKG_OWNERS:
+            package = _DPKG_OWNERS[str(path)]
+        else:
+            output = _run(["dpkg-query", "-S", str(path)])
+            package = _parse_dpkg_owners(output).get(str(path)) if output else None
+        if package:
+            return package
     return None
 
 
@@ -716,16 +847,8 @@ def _flatpak_owner(executable: Path) -> str | None:
     return candidate if candidate in _flatpak_apps() else None
 
 
-def inspect(command: str) -> Result:
-    executable = _resolve(command)
-    if executable is None:
-        return Result(command, None, None, "unknown", note="command not found")
-
-    try:
-        realpath = executable.resolve(strict=True)
-    except OSError:
-        realpath = executable
-
+def _executable_packages(executable: Path, realpath: Path) -> list[PackageMatch]:
+    """Find package manager records for an executable and its realpath."""
     is_manager_launcher = executable.parent == Path("/snap/bin") or (
         "exports" in executable.parts and "bin" in executable.parts
     )
@@ -813,8 +936,21 @@ def inspect(command: str) -> Result:
             )
         )
 
-    matches = direct_matches
-    matches.sort(key=lambda match: (match.manager, match.package))
+    direct_matches.sort(key=lambda match: (match.manager, match.package))
+    return direct_matches
+
+
+def inspect(command: str) -> Result:
+    executable = _resolve(command)
+    if executable is None:
+        return Result(command, None, None, "unknown", note="command not found")
+
+    try:
+        realpath = executable.resolve(strict=True)
+    except OSError:
+        realpath = executable
+
+    matches = _executable_packages(executable, realpath)
     note = None
     if not matches:
         note = (

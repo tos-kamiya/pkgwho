@@ -79,7 +79,18 @@ entry of `XDG_DATA_DIRS` (default `/usr/local/share:/usr/share`), recursively.
 When desktop IDs collide, the first directory takes precedence. Hidden entries
 and non-application entries are excluded. Results show the file and any package
 owner found through dpkg, Homebrew, Snap or Flatpak records; an unknown owner
-does not prevent a match. Snap and Flatpak exports are searched when their data
+does not prevent a match.
+
+Desktop results also show the program that the entry launches. pkgwho reads
+`TryExec`, or else the first word of `Exec` after removing field codes such as
+`%F` and a leading `env VAR=value`, and resolves it through `PATH` when it has
+no `/`. The desktop file is never executed. Results show the executable, its
+realpath when different, whether it exists, and its format when recognized
+(`AppImage`, or `Flatpak launcher` for `flatpak run`). Package records for the
+executable are listed with an `exec` evidence label, such as
+`exec dpkg path record`, which helps when a hand-written desktop file launches a
+packaged program. JSON output adds an `exec` object with `command`,
+`executable`, `realpath`, `exists`, `format`, and `packages`. Snap and Flatpak exports are searched when their data
 directories are included in `XDG_DATA_DIRS`.
 
 GNOME Shell extension searches match names and UUIDs by case-insensitive
