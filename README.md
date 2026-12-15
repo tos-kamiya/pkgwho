@@ -34,9 +34,11 @@ The exit status is nonzero if any query has no result in the selected search
 types. In combined mode, a query succeeds if any search finds a result. Text
 output shows only matching searches, or one message if no search matched.
 
-### `--type {command,package,font,desktop,gnome-extension,all}`
+### Search types
 
-Choose what to search. The default is `all`.
+pkgwho runs the following searches for each query. Use
+[`--type`](#--type-commandpackagefontdesktopgnome-extensionall) to run only
+one of them.
 
 | Type | Search |
 | --- | --- |
@@ -120,7 +122,18 @@ installation scope and any dpkg or Homebrew package owner. User extensions
 without a known package owner show a suggested `gnome-extensions uninstall`
 command.
 
-### `--include-common-domains`
+### CLI options
+
+#### `--type {command,package,font,desktop,gnome-extension,all}`
+
+Choose what to search. The default is `all`, which runs every search. See
+[Search types](#search-types) for what each type matches.
+
+```console
+pkgwho --type package --json git
+```
+
+#### `--include-common-domains`
 
 By default, pkgwho ignores common domains when it matches GNOME Shell extension
 UUIDs, Flatpak application IDs, and `.desktop` filenames. Otherwise a query
@@ -143,7 +156,7 @@ Use `--include-common-domains` to match identifiers in full:
 pkgwho --type gnome-extension --include-common-domains github
 ```
 
-### `--no-limit`
+#### `--no-limit`
 
 Text output shows up to 20 matches per search. Use `--no-limit` to display all
 matches:
@@ -152,7 +165,7 @@ matches:
 pkgwho --type package nvidia --no-limit
 ```
 
-### `--json`
+#### `--json`
 
 Emit a JSON array for one or more queries:
 
@@ -165,7 +178,7 @@ search type that matched. In single-type mode, each element contains that search
 result directly. JSON includes all matches without the text output's default
 20-match limit.
 
-### `-o FILE`, `--output FILE`
+#### `-o FILE`, `--output FILE`
 
 Write the selected output format to a file instead of standard output. Existing
 files are overwritten:
@@ -174,11 +187,11 @@ files are overwritten:
 pkgwho git --json --output results.json
 ```
 
-### `-h`, `--help`
+#### `-h`, `--help`
 
 Show command-line usage and exit.
 
-### `--version`
+#### `--version`
 
 Show the installed pkgwho version and exit.
 
