@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-15
+
+- Ignore common hosting and email domains, such as `github.com`, when matching
+  GNOME Shell extension UUIDs, Flatpak application IDs, and `.desktop`
+  filenames, so that short queries like `git` no longer match unrelated
+  projects. User and project names in identifiers still match.
+- Add `--include-common-domains` to match these identifiers in full.
+
 ## 0.4.1 - 2026-12-15
 
 - Keep pkgwho installable on Python 3.9 and limit the test matrix to CPython
