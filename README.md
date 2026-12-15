@@ -73,13 +73,14 @@ reported and causes a nonzero exit status in font-only mode.
 
 Desktop searches match `Name` and all translated `Name[...]` values by
 case-insensitive substring. A query ending in `.desktop` searches filenames
-instead; a `.desktop` path containing `/` examines that file directly. Searches
-use `applications` beneath `XDG_DATA_HOME` (default `~/.local/share`) and each
-entry of `XDG_DATA_DIRS` (default `/usr/local/share:/usr/share`), recursively.
-When desktop IDs collide, the first directory takes precedence. Hidden entries
-and non-application entries are excluded. Results show the file and any package
-owner found through dpkg, Homebrew, Snap or Flatpak records; an unknown owner
-does not prevent a match.
+instead, ignoring common domains as described under
+[`--include-common-domains`](#--include-common-domains); a `.desktop` path
+containing `/` examines that file directly. Searches use `applications` beneath
+`XDG_DATA_HOME` (default `~/.local/share`) and each entry of `XDG_DATA_DIRS`
+(default `/usr/local/share:/usr/share`), recursively. When desktop IDs collide,
+the first directory takes precedence. Hidden entries and non-application entries
+are excluded. Results show the file and any package owner found through dpkg,
+Homebrew, Snap or Flatpak records; an unknown owner does not prevent a match.
 
 Desktop results also show the program that the entry launches. pkgwho reads
 `TryExec`, or else the first word of `Exec` after removing field codes such as
@@ -94,11 +95,13 @@ packaged program. JSON output adds an `exec` object with `command`,
 directories are included in `XDG_DATA_DIRS`.
 
 GNOME Shell extension searches match names and UUIDs by case-insensitive
-substring. They read `gnome-shell/extensions/*/metadata.json` under
-`XDG_DATA_HOME` and `XDG_DATA_DIRS`, so they also work outside a GNOME session.
-Results include the installation scope and any dpkg or Homebrew package owner.
-User extensions without a known package owner show a suggested
-`gnome-extensions uninstall` command.
+substring. Common domains such as `github.com` in UUIDs are ignored by default;
+see [`--include-common-domains`](#--include-common-domains). They read
+`gnome-shell/extensions/*/metadata.json` under `XDG_DATA_HOME` and
+`XDG_DATA_DIRS`, so they also work outside a GNOME session. Results include the
+installation scope and any dpkg or Homebrew package owner. User extensions
+without a known package owner show a suggested `gnome-extensions uninstall`
+command.
 
 ### `--include-common-domains`
 

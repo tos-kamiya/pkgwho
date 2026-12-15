@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pkgwho"
 dynamic = ["version"]
-description = "Identify the packages that provide commands and fonts on Linux"
+description = "Identify the packages that provide commands, fonts, desktop applications, and GNOME Shell extensions on Linux"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
